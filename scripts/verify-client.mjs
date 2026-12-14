@@ -330,6 +330,28 @@ new vm.Script(code, { filename: 'client.js' }).runInContext(sandbox);
 
 check('module registered with __ModuleLoader__', cap.handoff && cap.handoff.id === 'wallpaper-engine-dsh', cap.handoff && cap.handoff.id);
 
+// Manifest compatibility: the bundle gate reads engines.dsh, and the client
+// loader treats dsh.client.inject as package-name edges (not cordis service
+// names). Pin both so a manifest edit cannot silently drop the bundle from a
+// 0.3 profile or split the client packages from their dependency rows.
+{
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const enginesDsh = pkg.engines && pkg.engines.dsh;
+  const clientInject = pkg.dsh && pkg.dsh.client && pkg.dsh.client.inject;
+  check('engines.dsh covers DSH 0.3 (>=0.2.1-rc.5 <0.4.0-0)',
+    enginesDsh === '>=0.2.1-rc.5 <0.4.0-0', String(enginesDsh));
+  check('dsh.client.inject lists package names',
+    Array.isArray(clientInject) &&
+      clientInject.every((name) => typeof name === 'string' && name.startsWith('@deepseek-ai/dsh-')),
+    JSON.stringify(clientInject));
+  check('dsh.client.inject declares slots, locale and theme rows',
+    Array.isArray(clientInject) &&
+      clientInject.includes('@deepseek-ai/dsh-client-ui-slots') &&
+      clientInject.includes('@deepseek-ai/dsh-client-locale') &&
+      clientInject.includes('@deepseek-ai/dsh-client-ui-theme'),
+    JSON.stringify(clientInject));
+}
+
 // Mechanical i18n parity: a key missing from one STRINGS table only surfaces
 // when that language renders it — diff the two key sets up front instead.
 {
@@ -402,6 +424,9 @@ try { exportsObj.apply(ctx); } catch (e) { thrown = e && e.stack || e; }
 check('apply() does not throw', !thrown, thrown);
 check('registers its own settings.section (not a row inside General)',
   registrations.some((r) => r.key === 'settings.section' && r.id === 'we-background'),
+  JSON.stringify(registrations));
+check('settings section orders after the DSH 0.3 built-ins (order 30)',
+  registrations.some((r) => r.key === 'settings.section' && r.id === 'we-background' && r.order === 30),
   JSON.stringify(registrations));
 check('style tag injected on apply', headEl.children.some((n) => n.tagName === 'STYLE'));
 // styleNavIcon swaps the default gear SVG for the plugin glyph in place —
@@ -1680,6 +1705,28 @@ setTimeout(async () => {
   for (const cleanup of cleanups2) {
     try { cleanup(); } catch { /* second dispose asserted no-throw above pattern */ }
   }
+
+  // ── Non-Chinese shell locale (DSH 0.3 baseline is 8 locales) ──────────
+  // The plugin ships zh/en only; a French shell must read the English table,
+  // not fall through to Chinese. The section label thunk re-reads the table
+  // on every call, so it is the cheapest projection to assert.
+  const labels3 = [];
+  const ctx3 = {
+    slots: {
+      inject: (key, cb) => cb(),
+      register: (opts, render) => { labels3.push({ id: opts.id, label: opts.label }); },
+    },
+    get: (name) => (name === 'locale' ? { getLocale: () => ({ active: 'fr' }) } : undefined),
+    on: () => {},
+  };
+  let appliedFr = false;
+  try { exportsObj.apply(ctx3); appliedFr = true; } catch (e) { /* asserted below */ }
+  check('apply with a non-Chinese shell locale does not throw', appliedFr);
+  const sectionFr = labels3.find((r) => r.id === 'we-background');
+  check('non-Chinese shell locale falls back to English',
+    Boolean(sectionFr) && typeof sectionFr.label === 'function' &&
+      sectionFr.label() === 'Wallpaper',
+    sectionFr && typeof sectionFr.label === 'function' ? sectionFr.label() : 'no section label');
 
   console.log(failures === 0 ? '\nALL CLIENT CHECKS PASSED' : `\n${failures} CHECK(S) FAILED`);
   process.exit(failures === 0 ? 0 : 1);

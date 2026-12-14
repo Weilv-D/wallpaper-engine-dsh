@@ -82,7 +82,7 @@ A DSH bundle that turns the local **Wallpaper Engine** library into a living bac
 
 ### Bilingual UI
 
-The UI follows the DSH 语言 (language) setting (中文 / English), or a manual choice in the panel.
+The UI follows the DSH 语言 (language) setting: Chinese for a zh shell, English for every other shell locale (0.3 adds ja/es/fr/de/ru/pt); a manual choice in the panel overrides.
 
 ### Playback-failure recovery
 

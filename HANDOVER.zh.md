@@ -1,6 +1,6 @@
 # 交接文档
 
-`wallpaper-engine-dsh` v2.3.6 —— 把本机 Wallpaper Engine 壁纸库变成 DSH Web GUI 的动态背景，并给外壳浮层换上一套"液态玻璃"材质。
+`wallpaper-engine-dsh` v2.4.0 —— 把本机 Wallpaper Engine 壁纸库变成 DSH Web GUI 的动态背景，并给外壳浮层换上一套"液态玻璃"材质。
 
 这份文档写给接手的人：运行时是什么样、为什么这样设计、哪里容易坏、坏了先看哪里。**"怎么读代码"在 `READING.zh.md`；"怎么发版"在 `RELEASING.zh.md`；材质公式的调研依据在 `liquid-glass-report.zh.md`。**
 
@@ -12,6 +12,7 @@
 - 只渲染 `video` 与 `web` 两类壁纸；`scene` / `application`（`.pkg`）在清单阶段就被过滤。
 - 不修改 DSH 外壳代码，只通过 CSS 变量、`data-*` 属性、`backdrop-filter` 与设置分区接入。
 - 浏览器半区是零依赖单文件 bundle；宿主半区零运行时依赖。
+- 宿主版本：`engines.dsh = >=0.2.1-rc.5 <0.4.0-0`（0.2.2-rc.1 与 0.3.0-rc.1 均实证）；0.3 起 `dsh.client.inject` 按包名解释，本插件声明 settings-general / slots / locale / theme 四条边。面板只有 zh/en：zh 用中文，其余 shell 语言（0.3 起含 ja/es/fr/de/ru/pt）回退英文。
 
 两个半区通过 `/we-background/*` 通信：
 

@@ -2,7 +2,7 @@
 
 这份文件回答一个问题：**拿到这个仓库，按什么顺序读、带着哪些前提读、改完之后怎样确认没读错。**
 
-面向两类读者：第一次接手的人，以及在这份代码上工作的自动化代理。行号以 v2.3.6 为准；函数名比行号稳定，优先按函数名检索。
+面向两类读者：第一次接手的人，以及在这份代码上工作的自动化代理。行号以 v2.4.0 为准；函数名比行号稳定，优先按函数名检索。
 
 ---
 
@@ -10,7 +10,7 @@
 
 | 路径 | 角色 | 手写 | 说明 |
 | --- | --- | --- | --- |
-| `src/client.js` | 浏览器半区的全部逻辑 + 样式 | 是 | **唯一前端源**，约 4,000 行 |
+| `src/client.js` | 浏览器半区的全部逻辑 + 样式 | 是 | **唯一前端源**，约 4,600 行 |
 | `lib/client.js` | 浏览器半区的构建产物 | 否 | 由 `scripts/build-client.mjs` 生成，**不要手改** |
 | `lib/index.js` | 宿主半区：HTTP 路由、令牌、缓存 | 是 | Node 侧，没有 `src/` 对应文件 |
 | `lib/core.js` | 纯逻辑：Steam 发现、`project.json`、Range、MIME | 是 | 不碰 IO，全部由调用方注入 |
@@ -45,7 +45,7 @@ src/client.js →  lib/client.js        （浏览器：源码 → 构建产物�
 
 ### 1.2 一条状态主线
 
-浏览器半区只有一个模块级状态对象 `selection`（`src/client.js:365`）。React 设置页和 DOM 图层都订阅它（`subscribe` / `emit` / `useStore`）。
+浏览器半区只有一个模块级状态对象 `selection`（`src/client.js:372`）。React 设置页和 DOM 图层都订阅它（`subscribe` / `emit` / `useStore`）。
 
 **DOM 只由两个函数写：**
 
@@ -71,14 +71,14 @@ src/client.js →  lib/client.js        （浏览器：源码 → 构建产物�
 
 1. **常量**（`src/client.js:37-65`）：属性名、元素 id、`CROSSFADE_MS` / `LEAVE_MS`、`LOW_FPS`。这些是全局契约。
 2. **默认值与持久化**（`274-422`）：`DEFAULTS`、`readPersisted()`、`selection`、`persistSelection()`。先知道"有哪些旋钮"。
-3. **`applySelection()`**（`704-746`）：一次壁纸切换到底改了什么（url/type/采样复位/轮播/唤醒）。
-4. **`syncLayers()`**（`1179-1269`）：图层如何挂载、交叉淡入、失败重挂、清除。这是"看不见壁纸"的第一现场。
-5. **`applyEffects()`**（`1891-2096`）：所有 CSS 变量的写点、变化 key、镜头开关、媒体滤镜。**这是全文件最该精读的函数。**
-6. **材质与透镜**（`1398-1818`）：`materialTokens` → `tierChain` → `rasterizeLens` → `paintLensSlot` → `scanLensSurfaces`。按这个顺序读，正好是数据流。
-7. **CSS**（`2759-3693`）：先读每段前的块注释，再用选择器 grep。不要通读。
-8. **设置页**（`2137-2754`）：只在改 UI 时读；它是纯展示层，输入都来自参数。
-9. **`apply()`**（`3701-3992`）：生命周期、effect 清理、观察者、设置分区注册。改生命周期前必读。
-10. **宿主**：`lib/index.js` 从头到尾读一遍（不到 500 行）；`lib/core.js` 按问题查（解析、包含性、Range）。
+3. **`applySelection()`**（`836-884`）：一次壁纸切换到底改了什么（url/type/采样复位/轮播/唤醒）。
+4. **`syncLayers()`**（`1391-1499`）：图层如何挂载、交叉淡入、失败重挂、清除。这是"看不见壁纸"的第一现场。
+5. **`applyEffects()`**（`2321-2520`）：所有 CSS 变量的写点、变化 key、镜头开关、媒体滤镜。**这是全文件最该精读的函数。**
+6. **材质与透镜**（`1805-2243`）：`materialTokens` → `tierChain` → `rasterizeLens` → `paintLensSlot` → `scanLensSurfaces`。按这个顺序读，正好是数据流。
+7. **CSS**（`3207-4324`）：先读每段前的块注释，再用选择器 grep。不要通读。
+8. **设置页**（`2562-3205`）：只在改 UI 时读；它是纯展示层，输入都来自参数。
+9. **`apply()`**（`4344-4661`）：生命周期、effect 清理、观察者、设置分区注册。改生命周期前必读。
+10. **宿主**：`lib/index.js` 从头到尾读一遍（500 余行）；`lib/core.js` 按问题查（解析、包含性、Range）。
 
 ---
 
@@ -117,7 +117,7 @@ src/client.js →  lib/client.js        （浏览器：源码 → 构建产物�
 2. **改源码**：浏览器改 `src/client.js`；宿主改 `lib/index.js` 或 `lib/core.js`。
 3. **跑门禁**：
    ```sh
-   npm test          # 26 个用例
+   npm test          # 30 个用例
    npm run build     # 生成 lib/client.js
    npm run verify    # 在 vm + DOM mock 里跑产物
    ```

@@ -1,0 +1,5 @@
+# lib/client.js is a build artifact written with LF by scripts/build-client.mjs.
+# Pin it to LF so Windows checkouts (core.autocrlf=true) don't churn the file
+# or print "LF will be replaced by CRLF" on every rebuild. The committed blob
+# is already LF, so this only stops the working-tree conversion noise.
+lib/client.js text eol=lf
