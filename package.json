@@ -1,7 +1,7 @@
 {
   "name": "wallpaper-engine-dsh",
   "version": "2.4.0",
-  "description": "Wallpaper Engine library as the DSH web GUI background - video/web wallpapers, rotation lists, search, resource monitor, bilingual UI.",
+  "description": "Turns the local Wallpaper Engine library into a live background for the DSH interface - video and web wallpapers, adaptive readability veil, liquid glass surfaces, bilingual settings.",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",
