@@ -1,6 +1,6 @@
 {
   "name": "wallpaper-engine-dsh",
-  "version": "2.4.1",
+  "version": "2.5.0",
   "description": "Turns the local Wallpaper Engine library into a live background for the DSH interface - video and web wallpapers, adaptive readability veil, liquid glass surfaces, bilingual settings.",
   "type": "module",
   "main": "lib/index.js",
