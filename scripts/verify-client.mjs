@@ -135,7 +135,8 @@ function makeEl(tag) {
     matches(sel) {
       // Only the lens spec selectors; everything else stays unsupported
       // Honors the element: only a node carrying the data attribute matches.
-      return sel === '[data-composer-card]' && 'composerCard' in el.dataset;
+      return (sel === '[data-composer-card]' && 'composerCard' in el.dataset) ||
+        (sel === '[data-menu-material]' && 'menuMaterial' in el.dataset);
     },
     contains(node) { return walkAll(el, []).includes(node); },
     play() { el.playCalled = (el.playCalled || 0) + 1; return { catch() {} }; },
@@ -180,9 +181,13 @@ composerFixture.clientWidth = 720;
 composerFixture.clientHeight = 116;
 bodyEl.appendChild(composerFixture);
 
-// Plugin-page sticky bar fixture: syncHeaderWindow parks a clipped clone of
-// the live media inside this bar (video → a second decoder; web → the
-// preview still). Without it the header-window code path never runs here.
+const menuFixture = makeEl('div');
+menuFixture.dataset.menuMaterial = '';
+menuFixture.clientWidth = 285;
+menuFixture.clientHeight = 117;
+bodyEl.appendChild(menuFixture);
+
+// The sticky header must keep the host's DOM intact.
 const pageBarFixture = makeEl('div');
 pageBarFixture._classes = new Set(['settings_pageBar']);
 pageBarFixture.dataset.natural = '';
@@ -276,10 +281,12 @@ const localStorageMock = {
 // it re-mints tokens on each inventory rebuild), so the test can prove the
 // client does not reload the playing wallpaper just because URLs changed.
 let fetchCount = 0;
+let badPayload = false;
 let failFetch = false; // transient-outage test: flip before, clear after
 const fetchCalls = [];
 const fetchMock = (url) => {
   fetchCalls.push(String(url));
+  if (badPayload) return Promise.resolve({ ok: true, json: async () => ({}) });
   if (failFetch) return Promise.reject(new Error('simulated outage'));
   const n = ++fetchCount;
   return Promise.resolve({
@@ -361,12 +368,15 @@ check('module registered with __ModuleLoader__', cap.handoff && cap.handoff.id =
     `zh=${zh.length} en=${en.length}`);
 }
 
+let renderMeter;
 const React = {
   Fragment: 'Fragment',
   useState: (init) => [init, () => {}],
   useEffect: () => {},
-  createElement: (type, props, ...children) =>
-    typeof type === 'function' ? type(props || {}) : ({ type, props: props || null, children }),
+  createElement: (type, props, ...children) => {
+    if (type.name === 'FrameRate') renderMeter = () => type(props);
+    return typeof type === 'function' ? type(props || {}) : ({ type, props: props || null, children });
+  },
 };
 
 const { factory } = cap.handoff;
@@ -613,22 +623,8 @@ setTimeout(async () => {
   check('scrim mounted', Boolean(documentMock.getElementById('wallpaper-engine-dsh-scrim')));
   check('body active attribute set', bodyEl.attributes['data-webg-wallpaper'] === 'on');
 
-  // Header wallpaper window: the sticky-bar fixture lets syncHeaderWindow
-  // park a clipped clone of the live media inside the bar — a second muted
-  // video decoder for a video wallpaper, the preview still for a web one —
-  // plus the veil strip so the bar pixel-matches the wallpaper around it.
-  const barEl = documentMock.querySelector('[class*="_pageBar"][data-natural]');
-  check('plugin-page bar fixture is visible to the client', Boolean(barEl));
-  const headerHost = barEl && barEl.children.find((c) => c._classes && c._classes.has('webg-header-window'));
-  check('header wallpaper window mounts inside the bar', Boolean(headerHost));
-  const headerFrame = headerHost && headerHost.children.find((c) => c._classes && c._classes.has('webg-header-frame'));
-  check('header frame clones the live video (muted loop second decoder)',
-    Boolean(headerFrame && headerFrame.children[0] && headerFrame.children[0].tagName === 'VIDEO' &&
-      headerFrame.children[0].muted && headerFrame.children[0].loop),
-    headerFrame && headerFrame.children[0] && headerFrame.children[0].tagName);
-  check('header window carries the scrim veil strip',
-    Boolean(headerHost && headerHost.children.some((c) => c._classes && c._classes.has('webg-header-veil'))));
-
+  check('sticky bar uses the shell paint plane without a second decoder',
+    !pageBarFixture.querySelector('video') && sheet.includes('[data-plugin-bar]'));
   const props = bodyEl.style._props;
   // The veil OPPOSES the text colour: light theme (dark text) veils WHITE,
   // dark theme (light text) veils BLACK — readable over any wallpaper.
@@ -698,16 +694,7 @@ setTimeout(async () => {
       bodyEl.style._props['--webg-rim'] === '0.830',
       bodyEl.style._props['--webg-rim']);
 
-    {
-      // A web wallpaper's pixels are unreadable in the sandboxed iframe, so
-      // the header clone swaps to the preview still for the same strip.
-      const bar = documentMock.querySelector('[class*="_pageBar"][data-natural]');
-      const host = bar && bar.children.find((c) => c._classes && c._classes.has('webg-header-window'));
-      const frame = host && host.children.find((c) => c._classes && c._classes.has('webg-header-frame'));
-      check('web wallpaper swaps the header clone to the preview still',
-        Boolean(frame && frame.children[0] && frame.children[0].tagName === 'IMG'),
-        frame && frame.children[0] && frame.children[0].tagName);
-    }
+    check('web wallpaper needs no duplicate header preview', !pageBarFixture.querySelector('img'));
     const wrapTimer = [...timers].reverse().find((t) => !t.cleared && t.ms === 300000);
     if (wrapTimer) {
       wrapTimer.fn();
@@ -725,10 +712,32 @@ setTimeout(async () => {
   try { tree = pickerRenders[0](); } catch (e) { renderError = e && e.stack || e; }
   check('picker renders without throwing', !renderError, renderError);
 
+  if (renderMeter) {
+    const previous = [React.useState, React.useEffect, windowMock.requestAnimationFrame,
+      windowMock.cancelAnimationFrame, documentMock._listeners.visibilitychange];
+    let nextFrame, cleanup, fps, cancelled;
+    try {
+      React.useState = () => [null, value => { fps = value; }];
+      React.useEffect = effect => { cleanup = effect(); };
+      windowMock.requestAnimationFrame = cb => { nextFrame = cb; return 42; };
+      windowMock.cancelAnimationFrame = id => { cancelled = id; };
+      renderMeter();
+      for (let i = 0; i <= 60; i++) nextFrame(i * 1000 / 60);
+      check('meter counts 60 intervals between 61 frames', fps === 60);
+      documentMock._listeners.visibilitychange();
+      nextFrame(15000);
+      check('hidden interval does not create a false low FPS reading', fps === null);
+      cleanup();
+      check('closing the picker cancels the frame loop', cancelled === 42);
+    } finally {
+      [React.useState, React.useEffect, windowMock.requestAnimationFrame,
+        windowMock.cancelAnimationFrame, documentMock._listeners.visibilitychange] = previous;
+    }
+  } else check('frame rate component mounted', false);
   if (tree) {
     const buttons = collectButtons(tree);
     const cards = buttons.filter((b) => String(b.props.className || '').startsWith('webg-card'));
-    check('grid shows close + every playable card (a, b, c)', cards.length === 4, cards.length);
+    check('grid shows each playable card exactly once (a, b, c)', cards.length === 3, cards.length);
     check('unplayable kinds never surface in the grid',
       !JSON.stringify(cards).includes('Scene'));
 
@@ -1163,10 +1172,10 @@ setTimeout(async () => {
       // this stylesheet uses to paint the menu) and the host's
       // --dsw-menu-backdrop-filter. Writing only the host token left the local
       // rule on the plain tier chain and the built map unused.
-      check('menu slots write the per-surface chain, not only the host token',
-        /else if \(slot\.spec\.menuToken\)[\s\S]{0,700}--webg-lens-chain/.test(code) &&
-          /else if \(slot\.spec\.menuToken\)[\s\S]{0,700}--dsw-menu-backdrop-filter/.test(code),
-        'menuToken branch');
+      drainShortTimers();
+      const menuChain = menuFixture.style._props['--webg-lens-chain'];
+      check('menu and host use the identical live refraction filter',
+        menuChain?.includes('url(#webg-lens-') && menuChain === menuFixture.style._props['--dsw-menu-backdrop-filter']);
     }
 
     // Smart veil math: fire the media's loadeddata so the sampler runs over
@@ -1275,6 +1284,8 @@ setTimeout(async () => {
     if (demoteVideo && demoteVideo._listeners && demoteVideo._listeners.error) {
       const fetchesBeforeError = fetchCalls.length;
       demoteVideo._listeners.error();
+      check('waits for refreshed URLs before remounting', documentMock.getElementById('wallpaper-engine-dsh-layer')?.children[0] === demoteVideo);
+      demoteVideo._listeners.error(); // duplicate event on the same failed element
       await new Promise((r) => setTimeout(r, 20));
       const retryFetches = fetchCalls.slice(fetchesBeforeError);
       check('first error refetches the inventory WITHOUT forcing a re-mint',
@@ -1285,6 +1296,10 @@ setTimeout(async () => {
         Boolean(remounted) && remounted !== demoteVideo,
         remounted && remounted.tagName);
       if (remounted && remounted._listeners && remounted._listeners.error) {
+        demoteVideo._listeners.error();
+        check('late error from replaced element cannot demote the same wallpaper',
+          documentMock.getElementById('wallpaper-engine-dsh-layer')?.children[0] === remounted);
+        demoteVideo._listeners.loadeddata?.();
         remounted._listeners.error();
         await new Promise((r) => setTimeout(r, 20));
         const after = documentMock.getElementById('wallpaper-engine-dsh-layer').children[0];
@@ -1324,6 +1339,7 @@ setTimeout(async () => {
           const probe1 = timers.find((t) => !t.cleared && t.ms === 2000 && !t.fired);
           check('zero-frame probe scheduled 2s after playing', Boolean(probe1));
           if (probe1) probe1.fn();
+          await new Promise((r) => setTimeout(r, 20));
           const zf2 = documentMock.getElementById('wallpaper-engine-dsh-layer').children[0];
           check('zero-frame hit 1 remounts a fresh video element',
             Boolean(zf2 && zf2.tagName === 'VIDEO' && zf2 !== zf),
@@ -1374,8 +1390,8 @@ setTimeout(async () => {
     }
 
     // Clear: graceful fade — scrim/attr outlive the layer until the fade ends.
-    const closeCard = cards.find((b) => b.props.title === '关闭壁纸');
-    check('close card present', Boolean(closeCard));
+    const closeCard = buttons.find((b) => b.props.title === '关闭壁纸');
+    check('current wallpaper has a close action', Boolean(closeCard));
     if (closeCard) {
       closeCard.props.onClick();
       check('clear keeps scrim during fade-out', Boolean(documentMock.getElementById('wallpaper-engine-dsh-scrim')));
@@ -1390,6 +1406,12 @@ setTimeout(async () => {
       // Rotation stays enabled with a ≥2-wallpaper list, but the timer is
       // disarmed once the selection is cleared — the status row must stop
       // claiming "auto-rotating" for a tick that will never come.
+      const refreshAfterClear = collectButtons(pickerRenders[0]()).find(b => b.children.includes('刷新'));
+      refreshAfterClear.props.onClick();
+      await new Promise(r => setTimeout(r, 20));
+      check('refresh respects an explicit close even when rotation is enabled',
+        !documentMock.getElementById('wallpaper-engine-dsh-layer') &&
+        JSON.parse(localStorageMock._store['wallpaper-engine-dsh:selection']).id === '');
       check('cleared wallpaper stops the auto-rotating claim',
         !JSON.stringify(pickerRenders[0]()).includes('自动轮转中'));
     }
@@ -1498,11 +1520,20 @@ setTimeout(async () => {
         check('outage keeps the playing layer mounted',
           documentMock.querySelectorAll('.webg-layer').length === 1 &&
             documentMock.getElementById('wallpaper-engine-dsh-layer').children[0].tagName === 'IFRAME');
+        check('refresh outage retains the last usable grid and labels it as cached',
+          Boolean(cardByTitle(collectButtons(errTree), 'Web B')) && JSON.stringify(errTree).includes('上次扫描结果'));
         failFetch = false;
         const retryBtn = collectButtons(errTree).find((b) =>
           Array.isArray(b.children) && b.children.includes('重试'));
         check('retry button is wired to the refresh action', Boolean(retryBtn));
         if (retryBtn) {
+          badPayload = true;
+          retryBtn.props.onClick();
+          await new Promise((r) => setTimeout(r, 20));
+          check('malformed HTTP 200 does not erase the active selection',
+            documentMock.getElementById('wallpaper-engine-dsh-layer')?.children[0] === elBefore &&
+            JSON.stringify(pickerRenders[0]()).includes('invalid inventory response'));
+          badPayload = false;
           retryBtn.props.onClick();
           await new Promise((r) => setTimeout(r, 20));
           check('retry recovers from the outage',

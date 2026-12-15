@@ -46,7 +46,7 @@ A DSH bundle that turns the local **Wallpaper Engine** library into a living bac
 - Menus, dialogs, overlay panels and the dock take their own tier; submenus (`role="menu"`) take T2.
 - Tooltips take the body tint and the bevel, with no backdrop capture.
 - The shell's other floating panels consume the `--dsw-menu-backdrop-filter` token, re-pointed at the same filter chains; ds-harness-remote's `dshRemotePage` gets the dialog treatment; dsh-better-sidebar's bottom panel is T2 light glass.
-- Full-page settings headers (the plugin page's sticky bar) stay transparent: a clipped copy of the live wallpaper — a "window" — is parked inside the bar, above the scrolled rows and below the title/tabs, so content no longer shows through while the wallpaper still does.
+- The plugin header is transparent at the top of the page. Scrolling adds tinted glass behind its controls. Review rows and trajectory headers use a denser tint without a separate blur per row.
 - A conversation's 轨迹 (Trajectory) tab shows the wallpaper across the whole page. The host paints that view with a panel token rather than the page token, so the plugin turns that token transparent inside the view only; the page adds no body tint and no blur, and ends up with exactly what the chat page has — the wallpaper and the global veil. Toolbar, split, table, details and timeline overview follow the token; the Program source block keeps the code ground it shares with other code blocks.
 - The right column's "Start" page shows the wallpaper behind its door capsules. Those capsules — the shell's own and the terminal provider's card — paint the panel token as their fill, so the plugin turns that token transparent on their shared host attribute (`data-sidebar-right-guide-entry`) and on the guide container (`data-sidebar-right-guide`), which also covers the "More tools" card — a bare menu-trigger button that never got the per-entry attribute; the host's `.5px` border and hover/expanded fills stay, so each door keeps an outline while the global veil stays the one knob for a too-loud wallpaper.
 - The bottom workbench dock's empty state — the row of "open a tab" cards (Files, Git, Tasks, Side chat, Terminal) — shows the wallpaper too. They are navigation surfaces inside the dock, not a layer of their own, but they also fill from the panel token. The cards are inline buttons with no data attribute, so the plugin anchors on the `_paneCard` class suffix inside `data-dsh-bottom-panel`, keeping each card's border and hover fill while the dock itself stays light glass.
@@ -68,7 +68,13 @@ A DSH bundle that turns the local **Wallpaper Engine** library into a living bac
 - The Borders slider drives the glass's own hairline ring: 0.35 is the baseline, the ceiling is roughly 2.6×, and zero removes the ring, leaving the bevels. The host's own control strokes keep their host values.
 - Wallpaper blur adds a whisper of dither noise against gradient banding; at zero the media bypasses the filter pipeline entirely.
 
+### Browsing and adjustments
+
+Playback controls sit above the gallery. Filter by video or web, or search the entire library by title or ID. Scroll or choose Show more to load another 36 items. Sliders preview changes live and save on release.
+
 ### Rotation lists
+
+Closing the wallpaper keeps it off through refreshes and restarts. Selecting a wallpaper again resumes your saved rotation preference.
 
 - Create any number of lists, each with its own wallpaper set, interval (1–120 minutes) and order (sequential / random).
 - A list auto-rotates only while it holds at least two playable wallpapers; the status line shows whether rotation is running.
@@ -165,6 +171,8 @@ npm test           # core unit tests + host integration tests
 npm run build      # rebuild lib/client.js from src/client.js
 npm run verify     # boots the bundle in a vm sandbox and asserts behaviour
 ```
+
+Optional playback test: set `CHROME_BIN` to the Chrome executable, put FFmpeg on PATH, then run `npm run verify:browser`. It uses a temporary browser profile and generated wallpapers. It does not touch the DSH profile or your Steam library. For the layout and interaction suite, set REACT_UMD_DIR to a directory containing react.production.min.js and react-dom.production.min.js from React 18.
 
 - `lib/core.js`: pure logic, unit-tested.
 - `lib/index.js`: host plugin.

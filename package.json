@@ -66,6 +66,7 @@
   "scripts": {
     "build": "node scripts/build-client.mjs",
     "verify": "node scripts/verify-client.mjs",
+    "verify:browser": "node scripts/verify-browser.mjs",
     "test": "node --test test/core.test.mjs test/host.test.mjs",
     "prepare": "node scripts/prepare.mjs",
     "prepublishOnly": "npm run test && npm run build && npm run verify",

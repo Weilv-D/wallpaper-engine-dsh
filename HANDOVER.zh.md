@@ -1,6 +1,6 @@
 # 交接文档
 
-`wallpaper-engine-dsh` v2.4.0 —— 把本机 Wallpaper Engine 壁纸库变成 DSH Web GUI 的动态背景，并给外壳浮层换上一套"液态玻璃"材质。
+`wallpaper-engine-dsh` v2.5.0 —— 把本机 Wallpaper Engine 壁纸库变成 DSH Web GUI 的动态背景，并给外壳浮层换上一套"液态玻璃"材质。
 
 这份文档写给接手的人：运行时是什么样、为什么这样设计、哪里容易坏、坏了先看哪里。**"怎么读代码"在 `READING.zh.md`；"怎么发版"在 `RELEASING.zh.md`；材质公式的调研依据在 `liquid-glass-report.zh.md`。**
 
@@ -86,9 +86,9 @@
 
 ### 2.4 缓存与生命周期
 
-- 清单缓存 30 s；发现缓存 10 min；并发构建合并为一次（强制刷新会等当前构建结束再重建）。
+- 清单缓存 30 秒，发现缓存 10 分钟。并发刷新共享一次扫描，成功后同时替换清单和令牌。刷新期间及失败后仍可用旧媒体链接。
 - `createRouteRegistrar()` 返回 disposer：注销路由、清空令牌、realpath 缓存、两个缓存。
-- `apply()` 在 `webServer` 实例上挂 `__weBackgroundDispose` 标记：加载器 0.2.2-rc.1 会把同一个 patch 组合两次，第二次注册会命中 webServer 的重复路由保护。标记让第二次 `apply()` 直接返回同一个 disposer；真正卸载后标记删除，再次 `apply()` 重新注册。
+- 同一 webServer 上的多次挂载通过 Symbol.for 共享路由，每次挂载有独立的幂等清理函数。最后一个挂载释放时才注销路由。
 - `cordis.patch.yml` 里的 `insert` 行是唯一挂载路径。空的 bundle 行不会应用包主入口（v2.3.5 曾因此报 "no components"）。
 
 ---
@@ -159,7 +159,7 @@
 
 - 轮播：列表来自 WE 播放列表（一次性播种：只有找到 ≥2 张可播放项的 WE 播放列表才消耗机会，找不到时以后每次加载重试；用户手建过列表同样视为已消耗，此后删光列表不自动导入），也可手建/编辑；顺序或随机，间隔 1–1440 分钟（预设 1/5/10/30/60/120）；定时器是一次性 setTimeout，随每次切换重建；手动修改间隔会立即重置倒计时。
 - 自动暂停：标签页隐藏、电量低于 20% 且未充电；`prefers-reduced-motion` 时默认不播放。
-- FPS：rAF 每秒统计一次，写入 `selection.fps`；隐藏标签页时 rAF 自然停摆。
+- FPS 只在设置页显示资源监控时计算，组件本地更新。页面可见性变化会重置采样窗口，卸载时取消动画帧。
 
 ---
 
@@ -238,14 +238,14 @@
 | 工具提示 | `[role="tooltip"]` | — | 无 | 体色 + 斜面，无模糊 |
 | 新建会话 | `[class$="_newSession"]` | T2 | 无 | 元素自身 |
 | 底栏工作台 | `[data-dsh-bottom-panel]` | T2（体色 k=0.8） | 无 | 元素自身 |
-| 插件页页头 | `[class*="_pageBar"][data-natural]` | — | 无 | 壁纸窗口（`syncHeaderWindow`，栏内绝对定位、`z-index:-1`） |
+| 插件页页头 | `[data-plugin-bar][data-natural]::before` | T2 | 无 | 宿主底色与玻璃滤镜，无独立播放器 |
 | 远程页 | `.dshRemotePage` | T3 | 无 | `::before` |
 | 消息气泡 | `[class*="_bubble"]` | — | 无 | 体色 + 边光（内容层，不做背景采样） |
 | 轨迹页账本 | `div[data-conversation-composer-overlay]:has([data-trajectory-scroll])` | — | 无 | 仅令牌作用域（`--dsw-alias-bg-layer-1: transparent`），页面不再补材质 |
 | 右侧栏「开始」页胶囊 | `[data-sidebar-right-guide]`、`[data-sidebar-right-guide-entry]` | — | 无 | 仅令牌作用域；胶囊保留宿主 `.5px` 边框与悬停/展开填充 |
 | 底栏工作台空态卡 | `[data-dsh-bottom-panel] [class*="_paneCard"]` | — | 无 | 仅令牌作用域；工作台自身仍是 T2 轻玻璃，卡保留边框与悬停填充 |
 
-**插件页页头为什么用“壁纸窗口”：** 宿主用 `.pageBar[data-natural]::before` 作为页头的绘制层，背景读 `--dsw-alias-bg-base`；插件把该令牌设为 `transparent` 后，页头全透明，滚过的内容会从吸顶栏里透出来。CSS 没有“透明且遮挡”的解法：`backdrop-filter` 只是把背景重新上色（擦不掉），给滚动容器加 `clip-path` 又会把吸顶栏一起裁掉。因此插件在栏内挂一个窗口：`syncHeaderWindow()` 把当前媒体复制进 `.webg-header-window`（高度取 `--plugin-header-paint-height`，`overflow:hidden`，`z-index:-1`），内部 `.webg-header-frame` 按“视口尺寸、减去栏的偏移”摆放，克隆的 `.webg-media` 与原层共用同一套 `object-fit`/裁剪/镜像/模糊样式，像素位置一致；窗口还复制了原层的画布底色（`.webg-header-frame` 的 `--webg-layer-bg`）、同一张抖动噪点（`::after`）和同色的遮罩（`.webg-header-veil` 读 `--webg-scrim-color`），所以暗化与模糊都随页面壁纸实时变化、逐像素对齐；视频克隆静音循环并每秒对齐 `currentTime`，web 壁纸退回预览图；窗口级 scroll/resize 监听(rAF 合帧)在 bar 未吸顶的滚动段即时重锚定条带，不再依赖 1 Hz 定时器追赶。窗口在栏的堆叠上下文里绘制于滚动行之上、标题与标签之下，宿主的 `::after` 分隔线仍在最上层；无栏或无选中壁纸时移除。
+**插件页页头。** 宿主 data-scrolled 或 data-compact 存在时才给 data-natural 顶栏的 ::before 添加玻璃。静止在页首时透明，关闭模糊时加深吸顶底色，减少透明度或增强对比度时保留实色。
 
 **为什么有的表面把滤镜放在 `::before`：** `backdrop-filter` 会让元素成为固定/绝对后代的包含块。设置弹窗里装着第三方分区，billion-context 的 "bili 设置"把固定层锚到视口，滤镜一旦落在面板上，整棵树会错位甚至空白。`::before` 承载材质、不做任何人的祖先，内容锚定不受影响。同理适用于 `.dshRemotePage`。设置弹窗自身只有在**不包含**浮层窗口面板时才把滤镜放在元素上。
 

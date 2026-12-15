@@ -5,8 +5,8 @@
 # briefly shipped an empty patch and the bundle reported "no components").
 # Desktop loaders 0.2.2-rc.1 compose this patch twice, which used to mean two
 # registrations of /we-background/inventory; apply() now dedupes per
-# webServer instance (see lib/index.js), so the second row is a no-op and the
-# duplicate-exact-route guard stays quiet.
+# webServer instance (see lib/index.js). Both mounts share the routes until
+# the last one is released.
 
 - insert:
     # Host half. Hard-depends on `webServer` (declared via `inject` in

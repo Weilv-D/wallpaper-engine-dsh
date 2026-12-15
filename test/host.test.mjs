@@ -297,14 +297,20 @@ test('apply() registers once per webServer, whoever composes the patch twice', a
   const ctx = { webServer: registry };
   const dispose1 = apply(ctx);
   const dispose2 = apply(ctx);
-  assert.equal(dispose2, dispose1);
+  dispose1();
+  dispose1(); // duplicate cleanup must not release the other mount
   const res = await new Promise((resolve) => {
     registry.dispatch({ method: 'GET', url: '/we-background/inventory', headers: {} },
       { statusCode: 0, setHeader() {}, end: (b) => resolve({ status: 200, body: String(b) }) });
   });
   assert.ok(res.body.length > 0);
-  dispose1();
-  dispose2(); // idempotent: the second run finds an empty disposer list
+  assert.notEqual(res.body, 'unrouted');
+  dispose2();
+  const afterLast = await new Promise(resolve => registry.dispatch(
+    { method: 'GET', url: '/we-background/inventory', headers: {} },
+    { setHeader() {}, end() { resolve(this.statusCode); } },
+  ));
+  assert.equal(afterLast, 404);
   const again = apply(ctx);
   assert.notEqual(again, dispose1);
   again();
@@ -377,5 +383,54 @@ test('sub-assets through a junction pointing outside are refused (realpath layer
     assert.notEqual(await res.text(), 'must-never-leak');
   } finally {
     rmSync(linkPath, { force: true });
+  }
+});
+
+test('a refresh swaps inventory and media together, and concurrent refreshes share one scan', async () => {
+  const registry = mockWebServer();
+  let unblock;
+  const barrier = new Promise(resolve => { unblock = resolve; });
+  let scans = 0;
+  const dispose = createRouteRegistrar(registry, {
+    discover: async () => {
+      scans++;
+      if (scans === 2) await barrier;
+      if (scans === 3) throw new Error('simulated offline library');
+      return { installDir: join(tmp, 'we'), libraryRoots: [] };
+    },
+  });
+  const request = (url, method = 'GET') => new Promise(resolve => {
+    registry.dispatch({ method, url, headers: {} }, {
+      statusCode: 200, setHeader() {},
+      end(body) { resolve({ status: this.statusCode, body }); },
+    });
+  });
+  const load = async (suffix = '') => {
+    const res = await request('/we-background/inventory' + suffix);
+    return JSON.parse(res.body).wallpapers.find(w => w.id === 'vid1').media;
+  };
+  try {
+    const old = await load();
+    const a = load('?refresh=1');
+    const b = load('?refresh=1');
+    const reader = load();
+    const status = (await request(old, 'HEAD')).status;
+    unblock();
+    const [fresh, concurrent, observed] = await Promise.all([a, b, reader]);
+    assert.equal(status, 200, 'active stream must still resolve during discovery');
+    assert.notEqual(fresh, old);
+    assert.equal(concurrent, fresh);
+    assert.equal(scans, 2);
+    assert.equal(observed, fresh);
+    assert.equal((await request(old, 'HEAD')).status, 404);
+    assert.equal((await request(fresh, 'HEAD')).status, 200);
+    const failed = await request('/we-background/inventory?refresh=1');
+    assert.equal(failed.status, 500);
+    assert.equal(await load(), fresh, 'a failed refresh preserves the last inventory');
+    assert.equal((await request(fresh, 'HEAD')).status, 200, 'cached media still works');
+    assert.notEqual(await load('?refresh=1'), fresh, 'next refresh can recover');
+  } finally {
+    unblock();
+    dispose();
   }
 });
