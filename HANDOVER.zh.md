@@ -12,7 +12,7 @@
 - 只渲染 `video` 与 `web` 两类壁纸；`scene` / `application`（`.pkg`）在清单阶段就被过滤。
 - 不修改 DSH 外壳代码，只通过 CSS 变量、`data-*` 属性、`backdrop-filter` 与设置分区接入。
 - 浏览器半区是零依赖单文件 bundle；宿主半区零运行时依赖。
-- 宿主版本：`engines.dsh = >=0.2.1-rc.5 <0.4.0-0`（0.2.2-rc.1 与 0.3.0-rc.1 均实证）；0.3 起 `dsh.client.inject` 按包名解释，本插件声明 settings-general / slots / locale / theme 四条边。面板只有 zh/en：zh 用中文，其余 shell 语言（0.3 起含 ja/es/fr/de/ru/pt）回退英文。
+- 宿主版本：`engines.dsh = >=0.2.1-rc.5 <0.4.0-0 || >=0.2.2-rc.1 <0.2.2 || >=0.3.0-rc.1 <0.3.0`（0.2.2-rc.1 与 0.3.0-rc.1 均实证）；0.3 起 `dsh.client.inject` 按包名解释，本插件声明 settings-general / slots / locale / theme 四条边。面板只有 zh/en：zh 用中文，其余 shell 语言（0.3 起含 ja/es/fr/de/ru/pt）回退英文。
 
 两个半区通过 `/we-background/*` 通信：
 

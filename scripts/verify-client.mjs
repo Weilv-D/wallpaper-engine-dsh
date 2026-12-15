@@ -189,14 +189,6 @@ pageBarFixture.dataset.natural = '';
 pageBarFixture.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1280, height: 64 });
 bodyEl.appendChild(pageBarFixture);
 
-// Settings-nav row fixture: styleNavIcon swaps the default gear SVG for the
-// plugin glyph on rows whose label text matches the plugin's nav label.
-const navGear = makeEl('svg');
-const navRow = makeEl('button');
-navRow._classes = new Set(['settings_navCell']);
-navRow.textContent = '壁纸背景';
-navRow.appendChild(navGear);
-bodyEl.appendChild(navRow);
 const documentMock = {
   createElement: (t) => makeEl(t),
   // The lens defs tree is built with the SVG-namespaced factory; the mock
@@ -236,11 +228,7 @@ function drainShortTimers() {
 // gate drops the lens without a second module boot.
 const CHROMIUM_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Electron/37.0.0 DSH/0.2.1';
 const navigatorMock = { userAgent: CHROMIUM_UA, language: 'zh-CN' };
-// Minimal MutationObserver: the client uses it only to trigger re-sweeps and
-// never inspects records synchronously. The harness delivers no records, so
-// binding one lets the apply-time initial sweep (styleNavIcon) run — the
-// lens watcher binds the same mock and stays silent, which is fine: scans
-// also run from applyEffects.
+// No mutation records are delivered here. applyEffects also scans on mount.
 class MutationObserverMock {
   constructor(cb) { this._cb = cb; }
   observe() {}
@@ -338,8 +326,13 @@ check('module registered with __ModuleLoader__', cap.handoff && cap.handoff.id =
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const enginesDsh = pkg.engines && pkg.engines.dsh;
   const clientInject = pkg.dsh && pkg.dsh.client && pkg.dsh.client.inject;
-  check('engines.dsh covers DSH 0.3 (>=0.2.1-rc.5 <0.4.0-0)',
-    enginesDsh === '>=0.2.1-rc.5 <0.4.0-0', String(enginesDsh));
+  check('engines.dsh explicitly includes DSH 0.2.2 and 0.3.0 RCs',
+    enginesDsh === '>=0.2.1-rc.5 <0.4.0-0 || >=0.2.2-rc.1 <0.2.2 || >=0.3.0-rc.1 <0.3.0', String(enginesDsh));
+  for (const [name, range] of Object.entries(pkg.peerDependencies)) {
+    if (name.startsWith('@deepseek-ai/dsh-')) {
+      check(name + ' peer range matches engines.dsh', range === enginesDsh, range);
+    }
+  }
   check('dsh.client.inject lists package names',
     Array.isArray(clientInject) &&
       clientInject.every((name) => typeof name === 'string' && name.startsWith('@deepseek-ai/dsh-')),
@@ -396,12 +389,12 @@ let themeIsDark = false;
 const themeSvc = {
   getTheme: () => ({ active: { colorScheme: themeIsDark ? 'dark' : 'light' } }),
 };
-const localeSvc = { getLocale: () => ({ active: 'zh' }) };
+const localeSvc = { getSnapshot: () => ({ active: 'zh' }) };
 const slots = {
   inject: (key, cb) => cb(),
   register: (opts, render) => {
-    registrations.push({ key: opts.name, id: opts.id, label: opts.label, order: opts.order });
-    pickerRenders.push(render);
+    registrations.push({ key: opts.name, render, id: opts.id, label: opts.label, order: opts.order });
+    if (opts.name === 'settings.section') pickerRenders.push(render);
   },
 };
 const ctx = {
@@ -429,12 +422,11 @@ check('settings section orders after the DSH 0.3 built-ins (order 30)',
   registrations.some((r) => r.key === 'settings.section' && r.id === 'we-background' && r.order === 30),
   JSON.stringify(registrations));
 check('style tag injected on apply', headEl.children.some((n) => n.tagName === 'STYLE'));
-// styleNavIcon swaps the default gear SVG for the plugin glyph in place —
-// dataset-guarded, the gear detaches, an svg (the plugin one) remains.
-check('nav icon swapped in place on the settings row',
-  navRow.dataset.webgNavIcon === '1' && navGear._parent === null &&
-    Boolean(navRow.querySelector('svg')) && navRow.querySelector('svg') !== navGear,
-  JSON.stringify([navRow.dataset.webgNavIcon, String(navGear._parent)]));
+const icon = registrations.find(r => r.key === 'settings.section.icon' && r.id === 'we-background');
+check('settings nav uses the host icon slot', icon?.render({ size: 18 })?.type === 'svg');
+const sheet = headEl.children.find(n => n.tagName === 'STYLE').textContent;
+check('wallpaper layers stay above body paint with late dark theme tokens',
+  /body\[data-webg-wallpaper\][^{]*\{[^}]*isolation: isolate;[^}]*--dsw-alias-bg-base: transparent !important;[^}]*--dsw-specific-sidebar-fill: transparent !important;/.test(sheet));
 // The shell's brand-primary-invert aliases brand-primary itself (no
 // contrast) — anything on a brand fill must take its colour from the
 // inverted label ramp instead, or buttons render as blank patches.
@@ -1015,11 +1007,18 @@ setTimeout(async () => {
     const videoEl = documentMock.getElementById('wallpaper-engine-dsh-layer').children[0];
     check('video starts playing (play() called at mount)', videoEl.playCalled >= 1,
       String(videoEl.playCalled));
+    const plays = videoEl.playCalled;
+    videoEl.paused = true;
+    documentMock._listeners.visibilitychange();
+    check('foreground retries a Chromium-suspended video', videoEl.playCalled === plays + 1);
     const pauseBtn = buttons.find((b) => Array.isArray(b.children) && b.children.includes('暂停'));
     check('pause button present for a video wallpaper', Boolean(pauseBtn));
     if (pauseBtn) {
       pauseBtn.props.onClick();
       check('pausing calls video.pause()', videoEl.pauseCalled >= 1, String(videoEl.pauseCalled));
+      const pausedPlays = videoEl.playCalled;
+      documentMock._listeners.visibilitychange();
+      check('foreground respects manual pause', videoEl.playCalled === pausedPlays);
       const pausedTree = pickerRenders[0]();
       const playBtn = collectButtons(pausedTree).find((b) =>
         Array.isArray(b.children) && b.children.includes('播放'));

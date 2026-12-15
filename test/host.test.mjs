@@ -10,6 +10,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { runInNewContext } from 'node:vm';
 import {
   mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync,
 } from 'node:fs';
@@ -210,6 +211,22 @@ test('web documents: what a BROWSER resolves actually serves (the blank-wallpape
   assert.equal(doc.status, 200);
   assert.equal(doc.headers.get('content-type'), 'text/html; charset=utf-8');
   const html = await doc.text();
+  assert.equal(doc.headers.get('content-security-policy'), 'sandbox allow-scripts');
+  const bootstrap = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const window = {};
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true, get() { throw new Error('opaque origin'); },
+  });
+  runInNewContext(bootstrap, { window });
+  window.localStorage.setItem('brightness', 80);
+  assert.equal(window.localStorage.getItem('brightness'), '80');
+  assert.equal(window.sessionStorage.getItem('brightness'), null);
+  window.localStorage.clear();
+  assert.equal(window.localStorage.length, 0);
+  const part = await get(web.media, { Range: 'bytes=0-63' });
+  assert.equal(part.status, 206);
+  assert.equal(await part.text(), html.slice(0, 64));
+  assert.equal(Number(doc.headers.get('content-length')), Buffer.byteLength(html));
   assert.ok(html.includes('app.js'));
 
   // Exactly the URLs a browser resolves for the wallpaper's relative
