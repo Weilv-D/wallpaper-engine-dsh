@@ -12,7 +12,7 @@
 - 只渲染 `video` 与 `web` 两类壁纸；`scene` / `application`（`.pkg`）在清单阶段就被过滤。
 - 不修改 DSH 外壳代码，只通过 CSS 变量、`data-*` 属性、`backdrop-filter` 与设置分区接入。
 - 浏览器半区是零依赖单文件 bundle；宿主半区零运行时依赖。
-- 宿主版本：`engines.dsh = >=0.2.1-rc.5 <0.4.0-0 || >=0.2.2-rc.1 <0.2.2 || >=0.3.0-rc.1 <0.3.0`（0.2.2-rc.1 与 0.3.0-rc.1 均实证）；0.3 起 `dsh.client.inject` 按包名解释，本插件声明 settings-general / slots / locale / theme 四条边。面板只有 zh/en：zh 用中文，其余 shell 语言（0.3 起含 ja/es/fr/de/ru/pt）回退英文。
+- 宿主版本：`engines.dsh = >=0.2.1-rc.5 <0.4.0-0 || >=0.2.2-rc.1 <0.2.2 || >=0.3.0-rc.1 <0.3.0 || >=0.4.0-rc.1 <0.5.0-0`（0.2.2-rc.1、0.3.0-rc.1 与 0.4.0-rc.1 均真机实证；0.4 线整段覆盖到 0.5 预发布之前，宿主兼容门以 `semver.satisfies(运行时, 范围, {includePrerelease: true})` 判定，不覆盖的版本会在启动期被静默移出 profile bundles）；0.3 起 `dsh.client.inject` 按包名解释，本插件声明 settings-general / slots / locale / theme 四条边。面板只有 zh/en：zh 用中文，其余 shell 语言（0.3 起含 ja/es/fr/de/ru/pt）回退英文。
 
 两个半区通过 `/we-background/*` 通信：
 
@@ -241,11 +241,11 @@
 | 插件页页头 | `[data-plugin-bar][data-natural]::before` | T2 | 无 | 宿主底色与玻璃滤镜，无独立播放器 |
 | 远程页 | `.dshRemotePage` | T3 | 无 | `::before` |
 | 消息气泡 | `[class*="_bubble"]` | — | 无 | 体色 + 边光（内容层，不做背景采样） |
-| 轨迹页账本 | `div[data-conversation-composer-overlay]:has([data-trajectory-scroll])` | — | 无 | 仅令牌作用域（`--dsw-alias-bg-layer-1: transparent`），页面不再补材质 |
+| 轨迹页账本 | `TRAJECTORY_ROOT`（`:is(div[data-conversation-composer-overlay], div[data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"]):has([data-trajectory-scroll])`） | — | 无 | 仅令牌作用域（`--dsw-alias-bg-layer-1: transparent`），页面不再补材质 |
 | 右侧栏「开始」页胶囊 | `[data-sidebar-right-guide]`、`[data-sidebar-right-guide-entry]` | — | 无 | 仅令牌作用域；胶囊保留宿主 `.5px` 边框与悬停/展开填充 |
 | 底栏工作台空态卡 | `[data-dsh-bottom-panel] [class*="_paneCard"]` | — | 无 | 仅令牌作用域；工作台自身仍是 T2 轻玻璃，卡保留边框与悬停填充 |
 
-**插件页页头。** 宿主 data-scrolled 或 data-compact 存在时才给 data-natural 顶栏的 ::before 添加玻璃。静止在页首时透明，关闭模糊时加深吸顶底色，减少透明度或增强对比度时保留实色。
+**插件页页头。** 宿主 data-scrolled 或 data-compact 存在时才给 data-natural 顶栏的 ::before 添加玻璃。静止在页首时透明，关闭模糊时加深吸顶底色，减少透明度或增强对比度时保留实色。这组规则只对带 natural header 的宿主生效（DSH 0.3 及更早）；0.4 的插件页头部不再有该模式（栏上只有 `data-plugin-bar`，`::before` 不绘制），规则在新版上不命中，页面保持宿主默认外观。
 
 **为什么有的表面把滤镜放在 `::before`：** `backdrop-filter` 会让元素成为固定/绝对后代的包含块。设置弹窗里装着第三方分区，billion-context 的 "bili 设置"把固定层锚到视口，滤镜一旦落在面板上，整棵树会错位甚至空白。`::before` 承载材质、不做任何人的祖先，内容锚定不受影响。同理适用于 `.dshRemotePage`。设置弹窗自身只有在**不包含**浮层窗口面板时才把滤镜放在元素上。
 
@@ -256,7 +256,7 @@
 - **三处例外要单独补。** ①工具栏开关的 6px 圆钮与搜索框聚焦底色把令牌当**控件填充**用（前者透明即消失、开关状态读不出来；后者透明会把聚焦反过来），各补一个 `color-mix`；②**程序源码**面板用 `!important` 把同一令牌当代码底，透明后代码会浮在壁纸上，改回宿主代码底色 `--dsw-alias-markdown-code-block`（同样 `!important`），与别处代码块一致；③请求边界那枚 5px 圆点原本用页面色在轨道上「截断」出 2px 间隙，页面没有颜色就无处可画，环被显式钉成 `transparent`——圆点变成压在线上的一颗珠，0.5px 轨道尺度上损失可忽略，同时防止 `layer-1` 将来变回实色时冒出一圈暗晕。
 - **为什么不加 `backdrop-filter`。** 根容器带 `isolation:isolate`（成为 backdrop root，伪元素采到的是空背景），而且它是自己吸顶工具栏和时间轴视口换算的锚点，落滤镜有包含块风险；壁纸太吵就调全局遮罩滑杆，和别的页是同一个旋钮。
 - **为什么不给工具栏补材质。** 工具栏虽然写 `position:sticky`，但它是根容器里的非滚动兄弟节点（纵向滚动只发生在账本的 `[data-trajectory-scroll]` 里），透明后不会有行从它下面滑过去。
-- **定位依据。** 选择器只用宿主的功能性 data 属性（视图根 `data-conversation-composer-overlay`，账本滚动区 `data-trajectory-scroll`），不碰哈希类名；这条契约连同上面三处例外都在 `scripts/verify-client.mjs` 里有对应断言。
+- **定位依据。** 视图根经 `TRAJECTORY_ROOT` 定位，不碰哈希类名：DSH 0.3 及更早的根节点自带 `data-conversation-composer-overlay`；0.4 移除了该属性，视图只能靠渲染器包在外面的槽位锚点 `[data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"]` 识别（`data-plugin` 是视图所属包名）；两种形态都以账本滚动区的 `data-trajectory-scroll` 收口。锚点上设置的自定义属性会继承进视图根，两种形态作用于同一个盒子。这条契约连同上面三处例外都在 `scripts/verify-client.mjs` 里有对应断言。
 
 **同一条判据的第二次应用：右侧栏「开始」页。** 同一个令牌也铺在右侧栏「开始」页的入口胶囊上——宿主的 `.p2k40q_entry` 与终端提供方的 `-4GESq_entry` 都是「`.5px` 边框 + `--dsl-guide-entry-radius` 圆角 + `background: var(--dsw-alias-bg-layer-1)`」三件套。列本身的底是页面令牌（已透明），于是胶囊成了那列里唯一的实心块；壁纸一亮就是一堆黑色药丸。两处胶囊共用宿主属性 `data-sidebar-right-guide-entry`（清点过整个 app 包：只有这两个包产出胶囊，且都带该属性）。但「更多工具」那张卡是例外：它是菜单触发器锚点上的一枚裸 `button`，内联构造、没有这个属性，第一版只按属性作用域时它是唯一还剩黑色底的一张。所以插件把令牌同时作用域在**容器** `data-sidebar-right-guide` 上（每张卡都在容器内，「更多工具」也在），属性选择器保留作第二锚点，供提供方在容器外渲染的胶囊使用。边框与悬停/展开填充照旧。仍然不全局改的理由与本段第一条相同：清点显示 `layer-1` 在二十来个包里几乎全是控件与面板填充（输入框、表头、预览、提示），那才是不能挖的洞。
 
@@ -314,7 +314,7 @@ npm run verify     # 在 vm + DOM mock 中加载产物并断言行为
 | `class$=` 选择器 | 只在类名是 class 属性最后一个 token 时命中 | 外壳改类名顺序会失配；扩大匹配范围会把无关面板玻璃化，属于已知取舍 |
 | 外壳令牌重命名 | 玻璃读 `--dsw-*` 令牌 | 重构后会退化为普通半透明；README 已列为限制 |
 | `.dshRemotePage` | 依赖约定类名，不是正式契约 | 远程页改类名会失去材质 |
-| 轨迹页账本 | 靠宿主 data 属性定位（`data-conversation-composer-overlay` + `data-trajectory-scroll`），不是版式契约 | 宿主改这两个属性的落点、或给轨迹页加自带输入框（根上不再有 `data-conversation-composer-overlay`）就失配；失配时退回原来的整块 `#232324`，不会破版 |
+| 轨迹页账本 | 视图根经 `TRAJECTORY_ROOT` 定位：0.3 及更早用根节点的 `data-conversation-composer-overlay`，0.4 起用渲染器的槽位锚点 `[data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"]`；两者不是版式契约 | 两种锚点都失效（如视图所属包改名使 `data-plugin` 值变化）时失配；失配时退回原来的整块 `#232324`，不会破版 |
 | 右侧栏开始页胶囊 | 靠宿主属性 `[data-sidebar-right-guide]` / `[data-sidebar-right-guide-entry]` 定位，不是版式契约 | 属性改名、或新贡献者把胶囊渲染到容器外且不用该属性时，胶囊退回实心面板色（宿主外观），不破版 |
 | 轨迹页边界圆点 | 圆点用 2px 页面色环「截断」轨道（`box-shadow` 读 `layer-1`） | 页面透明后环无色，5px 点与 0.5px 轨道相接；插件把环显式钉成透明，避免 `layer-1` 将来变回实色时多出一圈暗晕 |
 | 轨迹页控件与代码底 | 靠宿主类名 `[class*="_controlThumb"]`、`[class*="_search"]`、`[class*="_programSource"]` 定位 | 宿主改类名后：开关圆钮随令牌透明而消失、搜索聚焦失去底色、程序源码底随令牌透明（代码直接浮在壁纸上）；都只影响该页观感，不破版 |
@@ -348,7 +348,7 @@ npm run verify     # 在 vm + DOM mock 中加载产物并断言行为
 | 菜单没有模糊 | `--webg-lens-chain` 是否写在菜单元素上；`[data-menu-material]` 是否命中 |
 | 设置弹窗空白 | `backdrop-filter` 的包含块问题；`:has()` 排除规则 |
 | 透镜没效果 | UA、`prefers-reduced-transparency`、`glass > 0`、`data-webg-lens` |
-| 轨迹页仍是整块深灰（或反过来全白） | `body[data-webg-wallpaper]` 在不在；视图根还有没有 `data-conversation-composer-overlay`、滚动区还有没有 `data-trajectory-scroll`；`--dsw-alias-bg-layer-1` 是否被作用域规则覆盖 |
+| 轨迹页仍是整块深灰（或反过来全白） | `body[data-webg-wallpaper]` 在不在；视图根是否命中 `TRAJECTORY_ROOT` 的任一锚点（`data-conversation-composer-overlay` 或槽位锚点 `div[data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"]`）、滚动区还有没有 `data-trajectory-scroll`；`--dsw-alias-bg-layer-1` 是否被作用域规则覆盖 |
 | 右侧栏「开始」页仍是深色胶囊 | 容器 `[data-sidebar-right-guide]` 与条目属性在不在；该元素背景是否仍读 `--dsw-alias-bg-layer-1` |
 | 底栏工作台空态卡仍是深色胶囊 | `[data-dsh-bottom-panel]` 在不在；卡片的 class 里还有没有 `_paneCard` 后缀；该元素背景是否仍读 `--dsw-alias-bg-layer-1` |
 | 发布失败 | 标签/版本一致性、OIDC 权限、Actions 日志 |

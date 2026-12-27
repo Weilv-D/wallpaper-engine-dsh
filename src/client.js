@@ -52,6 +52,14 @@ const STYLE_TAG_ID = "wallpaper-engine-dsh/styles";
 const LENS_ATTR = "data-webg-lens";
 const LENS_SVG_ID = "wallpaper-engine-dsh-lens";
 const LENS_FILTER_ID = "webg-lens";
+// The trajectory view's root on every supported host. DSH 0.3 and earlier
+// mark the root itself with data-conversation-composer-overlay; 0.4 dropped
+// that attribute, and the view is then identifiable only by the slot anchor
+// the renderer wraps around it (data-plugin is the owning package). The
+// scroll pane attribute is the tie-breaker on both. Custom properties set on
+// the anchor inherit into the view root, so both forms address the same box.
+const TRAJECTORY_ROOT =
+  ':is(div[data-conversation-composer-overlay], div[data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"]):has([data-trajectory-scroll])';
 const CROSSFADE_MS = 520;
 /** Crossfade settle time before a leaving layer is detached. */
 const LEAVE_MS = CROSSFADE_MS + 120;
@@ -3700,10 +3708,10 @@ const CSS = `
      wallpaper is too loud, is the user's global scrim, the same knob that
      governs every other page.
 
-     The anchors are host data attributes, not hashed module classes: the view
-     root ships data-conversation-composer-overlay (the ledger has no composer
-     of its own) and the ledger's scroll pane ships data-trajectory-scroll. */
-  body[${ACTIVE_ATTR}] div[data-conversation-composer-overlay]:has([data-trajectory-scroll]) {
+     The view root is addressed through TRAJECTORY_ROOT: host data
+     attributes and the renderer's slot anchor, not hashed module classes,
+     so the rule holds on every supported host. */
+  body[${ACTIVE_ATTR}] ${TRAJECTORY_ROOT} {
     --dsw-alias-bg-layer-1: transparent;
   }
 
@@ -3714,10 +3722,10 @@ const CSS = `
      off track (white 8%) and the brand track. The search field's focus state
      uses the token as its *lit* fill, which would invert the affordance into
      "focus empties the box"; a whisper of ink keeps it going the right way. */
-  body[${ACTIVE_ATTR}] div[data-conversation-composer-overlay]:has([data-trajectory-scroll]) [class*="_controlThumb"] {
+  body[${ACTIVE_ATTR}] ${TRAJECTORY_ROOT} [class*="_controlThumb"] {
     background: color-mix(in srgb, var(--dsw-alias-label-primary) 92%, transparent);
   }
-  body[${ACTIVE_ATTR}] div[data-conversation-composer-overlay]:has([data-trajectory-scroll]) [class*="_search"]:focus-within {
+  body[${ACTIVE_ATTR}] ${TRAJECTORY_ROOT} [class*="_search"]:focus-within {
     background: color-mix(in srgb, var(--dsw-alias-label-primary) 7%, transparent);
   }
 
@@ -3728,7 +3736,7 @@ const CSS = `
      stay on --dsw-alias-markdown-code-block. Hand the panel that same ground
      instead of the page's transparency; !important because the host's
      declaration is !important and no ordinary rule can outrank it. */
-  body[${ACTIVE_ATTR}] div[data-conversation-composer-overlay]:has([data-trajectory-scroll]) [class*="_programSource"] {
+  body[${ACTIVE_ATTR}] ${TRAJECTORY_ROOT} [class*="_programSource"] {
     background: var(--dsw-alias-markdown-code-block) !important;
   }
 
@@ -3740,7 +3748,7 @@ const CSS = `
      explicitly transparent instead of leaving it to the token: if layer-1 is
      ever re-pointed to something opaque, an implicit ring would come back as a
      dark halo around the bead. */
-  body[${ACTIVE_ATTR}] div[data-conversation-composer-overlay]:has([data-trajectory-scroll]) [class*="_requestBoundaryControl"]::before {
+  body[${ACTIVE_ATTR}] ${TRAJECTORY_ROOT} [class*="_requestBoundaryControl"]::before {
     box-shadow: 0 0 0 2px transparent;
   }
 
@@ -3822,7 +3830,7 @@ const CSS = `
     pointer-events: none;
   }
   body[${ACTIVE_ATTR}] :is([data-plugin-bar], [class*="_pageBar"])[data-natural]:is([data-scrolled], [data-compact])::before,
-  body[${ACTIVE_ATTR}] [data-conversation-composer-overlay]:has([data-trajectory-scroll]) [role="toolbar"]:not([data-trajectory-scroll] *) {
+  body[${ACTIVE_ATTR}] ${TRAJECTORY_ROOT} [role="toolbar"]:not([data-trajectory-scroll] *) {
     background-color: var(--webg-bar-fill);
     background-image: var(--webg-gloss);
     backdrop-filter: var(--webg-chain-t2, none);
@@ -3847,7 +3855,7 @@ const CSS = `
       --webg-row-fill: #24262b;
     }
     body[${ACTIVE_ATTR}] :is([data-plugin-bar], [class*="_pageBar"])[data-natural]::before,
-    body[${ACTIVE_ATTR}] [data-conversation-composer-overlay]:has([data-trajectory-scroll]) [role="toolbar"]:not([data-trajectory-scroll] *) {
+    body[${ACTIVE_ATTR}] ${TRAJECTORY_ROOT} [role="toolbar"]:not([data-trajectory-scroll] *) {
       background: var(--webg-bar-fill) !important;
       backdrop-filter: none !important;
     }

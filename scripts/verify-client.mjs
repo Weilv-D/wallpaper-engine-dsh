@@ -333,8 +333,8 @@ check('module registered with __ModuleLoader__', cap.handoff && cap.handoff.id =
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const enginesDsh = pkg.engines && pkg.engines.dsh;
   const clientInject = pkg.dsh && pkg.dsh.client && pkg.dsh.client.inject;
-  check('engines.dsh explicitly includes DSH 0.2.2 and 0.3.0 RCs',
-    enginesDsh === '>=0.2.1-rc.5 <0.4.0-0 || >=0.2.2-rc.1 <0.2.2 || >=0.3.0-rc.1 <0.3.0', String(enginesDsh));
+  check('engines.dsh explicitly includes DSH 0.2.2, 0.3.0 and 0.4.0 RCs',
+    enginesDsh === '>=0.2.1-rc.5 <0.4.0-0 || >=0.2.2-rc.1 <0.2.2 || >=0.3.0-rc.1 <0.3.0 || >=0.4.0-rc.1 <0.5.0-0', String(enginesDsh));
   for (const [name, range] of Object.entries(pkg.peerDependencies)) {
     if (name.startsWith('@deepseek-ai/dsh-')) {
       check(name + ' peer range matches engines.dsh', range === enginesDsh, range);
@@ -524,11 +524,19 @@ check('wallpaper layers stay above body paint with late dark theme tokens',
   // Four parts make the contract: the scope itself, the code ground that must
   // survive the transparency, the two control fills that token was also
   // feeding, and the request-boundary ring that must not come back as an
-  // opaque halo.
+  // opaque halo. The scope names both view-root anchors: the attribute DSH 0.3
+  // and earlier put on the root, and the renderer's slot anchor that is the
+  // only marker once 0.4 dropped that attribute.
   {
-    const scope = 'body[data-webg-wallpaper] div[data-conversation-composer-overlay]:has([data-trajectory-scroll])';
-    check('trajectory ledger: panel token transparent inside the scoped view',
+    const legacyRoot = 'div[data-conversation-composer-overlay]';
+    const slotRoot = 'div[data-slot-item][data-plugin="@deepseek-ai/dsh-client-ui-trajectory"]';
+    const scope = 'body[data-webg-wallpaper] :is(' + legacyRoot + ', ' + slotRoot + '):has([data-trajectory-scroll])';
+    check('trajectory ledger: view root addressed by both host anchors',
       styleCss.includes(scope) &&
+        !styleCss.includes('body[data-webg-wallpaper] div[data-conversation-composer-overlay]:has([data-trajectory-scroll])') &&
+        !styleCss.includes('body[data-webg-wallpaper] [data-conversation-composer-overlay]:has([data-trajectory-scroll])'));
+    check('trajectory ledger: panel token transparent inside the scoped view',
+      styleCss.includes(scope + ' {') &&
         styleCss.includes('--dsw-alias-bg-layer-1: transparent') &&
         // No density multiplier on the page: a body tint here is the grey slab
         // this surface exists to remove, so its absence is part of the contract.
